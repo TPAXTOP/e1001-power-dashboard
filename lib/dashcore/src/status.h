@@ -78,11 +78,15 @@ int maxPrecipProb(const WeatherData& w, const char* nowLocalIso, int hours);
 // One status-bar line for the outage schedule at nowMin (minutes since local
 // midnight; the schedule must already be rolled over to today):
 //   "Emergency outages, schedule suspended"
+//   "Emergency outages · by schedule: off until 17:30" (today's last published
+//     schedule is saved, see outage_saved.h; also "next off 14:00-17:30",
+//     "next off tomorrow 02:00-05:30", "power on")
 //   "Power off now · back at 17:30"
 //   "Next outage 14:00-17:30 · in 1h 20m"
 //   "Outage tomorrow 08:00-11:30"
-// Only days whose status is "ScheduleApplies" count. Returns false when there
-// is nothing to say. buf >= 64.
+// Days whose status is "ScheduleApplies" count, and the saved schedule of an
+// emergency day without slots. Returns false when there is nothing to say.
+// buf >= 96.
 // The countdown ("in 1h 20m") is rounded up to 5 min within the hour and to
 // 10 min beyond, so the text does not change on every wake.
 bool formatOutageStatus(const OutageSchedule& s, int nowMin, char* buf, int bufLen);

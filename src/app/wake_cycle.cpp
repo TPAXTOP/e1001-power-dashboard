@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <alerts.h>
+#include <outage_saved.h>
 #include <schedule.h>
 #include <status.h>
 #include <string.h>
@@ -46,14 +47,19 @@ static const uint8_t kAlertAuthFailsShown = 5;
 // sure (seen: 401 at a 46 s gap, green button right after a scheduled check).
 static const uint32_t kAlertMinGapS = 65;
 
-// Cached Yasno data crossing midnight: yesterday's "tomorrow" is now "today".
-static void rollOverOutageDays(dash::OutageSchedule& sched) {
-  time_t now = time(nullptr);
+// Local (Kyiv) "YYYY-MM-DD" of an epoch.
+static void localDate(uint32_t epoch, char* buf, size_t len) {
+  time_t t = epoch;
   struct tm local;
-  localtime_r(&now, &local);
+  localtime_r(&t, &local);
+  snprintf(buf, len, "%04d-%02d-%02d", local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+}
+
+// Cached Yasno data crossing midnight: yesterday's "tomorrow" is now "today".
+// The saved schedules (sched.saved) are keyed by date and need nothing.
+static void rollOverOutageDays(dash::OutageSchedule& sched) {
   char today[11];
-  snprintf(today, sizeof(today), "%04d-%02d-%02d", local.tm_year + 1900, local.tm_mon + 1,
-           local.tm_mday);
+  localDate((uint32_t)time(nullptr), today, sizeof(today));
 
   if (sched.today.present && strcmp(sched.today.date, today) != 0) {
     if (sched.tomorrow.present && strcmp(sched.tomorrow.date, today) == 0) {
@@ -512,6 +518,11 @@ uint32_t run(Config& cfg, PersistedState& st, const Wake& wake) {
     static dash::OutageSchedule o;
     yasno_api::FetchError err = yasno_api::ERR_NONE;
     if (yasno_api::fetch(cfg, o, &err)) {
+      // Keep each date's last published schedule for emergency days. The
+      // cache is only "prev" for the same group (else hasOutage is false).
+      char today[11];
+      localDate(now, today, sizeof(today));
+      dash::carrySavedOutages(view.hasOutage ? &view.outage : nullptr, o, today, stamp);
       view.outage = o;
       view.hasOutage = true;
       rs.outageErr = yasno_api::ERR_NONE;
@@ -605,6 +616,19 @@ uint32_t run(Config& cfg, PersistedState& st, const Wake& wake) {
 
   // --- derived view -------------------------------------------------------
   if (view.hasOutage && timeOk) rollOverOutageDays(view.outage);
+  if (view.hasOutage) {
+    const dash::OutageDay* days[2] = {&view.outage.today, &view.outage.tomorrow};
+    for (const dash::OutageDay* d : days) {
+      if (!dash::emergencyWithoutSlots(*d)) continue;
+      const dash::SavedOutageDay* saved = dash::savedScheduleFor(view.outage, *d);
+      if (saved) {
+        LOGI("yasno", "emergency on %s: showing the schedule saved at %lu (%u slots)", d->date,
+             (unsigned long)saved->updatedEpoch, saved->slotCount);
+      } else {
+        LOGI("yasno", "emergency on %s: no saved schedule", d->date);
+      }
+    }
+  }
   if (cfg.widgetOutage && !view.hasOutage) outageErrorText(st, rs, timeOk, view);
 
   AlertView alertView;
@@ -663,6 +687,8 @@ uint32_t run(Config& cfg, PersistedState& st, const Wake& wake) {
     snprintf(view.nowLocalIso, sizeof(view.nowLocalIso), "%04d-%02d-%02dT%02d:%02d",
              local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, local.tm_hour,
              local.tm_min);
+    // The "now" caret under TODAY moves in half-hour steps only.
+    view.nowHalfHour = (int8_t)(local.tm_hour * 2 + (local.tm_min >= 30 ? 1 : 0));
   }
 
   buildStatusBar(cfg, st, rs, frame, alertView, timeOk, lowBatt, vbat, charge.charging,

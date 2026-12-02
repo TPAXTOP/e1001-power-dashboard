@@ -34,6 +34,16 @@ static void test_parse_iso_utc() {
   TEST_ASSERT_EQUAL_UINT32(t, t2);
   TEST_ASSERT_TRUE(parseIsoUtc("2024-02-29T12:00:00Z", t));  // leap day
   TEST_ASSERT_EQUAL_UINT32(1709208000, t);
+  // offsets (Yasno updatedOn); no designator = UTC
+  TEST_ASSERT_TRUE(parseIsoUtc("2022-04-04T16:45:00", t));
+  TEST_ASSERT_EQUAL_UINT32(1649090700, t);
+  TEST_ASSERT_TRUE(parseIsoUtc("2022-04-04T19:45:00+03:00", t));
+  TEST_ASSERT_EQUAL_UINT32(1649090700, t);
+  TEST_ASSERT_TRUE(parseIsoUtc("2022-04-04T11:15:00.5-05:30", t));
+  TEST_ASSERT_EQUAL_UINT32(1649090700, t);
+  TEST_ASSERT_TRUE(parseIsoUtc("2022-04-04T18:45:00+0200", t));
+  TEST_ASSERT_EQUAL_UINT32(1649090700, t);
+  TEST_ASSERT_FALSE(parseIsoUtc("2022-04-04T18:45:00+xx", t));
   TEST_ASSERT_FALSE(parseIsoUtc("", t));
   TEST_ASSERT_FALSE(parseIsoUtc("yesterday", t));
   TEST_ASSERT_FALSE(parseIsoUtc(nullptr, t));

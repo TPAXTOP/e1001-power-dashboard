@@ -8,6 +8,8 @@
 #include <Adafruit_GFX.h>
 #include <GxEPD2_BW.h>
 #include <derive.h>
+#include <outage_saved.h>
+#include <stdio.h>
 #include <status.h>
 #include <string.h>
 #include <time.h>
@@ -165,6 +167,40 @@ static void renderWeather(const PowerView& v) {
 
 // ---------------------------------------------------------------- outage widget
 
+// Emergency day without slots: draw its last published schedule (grey, like
+// every day whose schedule does not apply) with a note on the label line,
+// "EMERGENCY · LAST SCHEDULE 14:30" (the time it was published; "05.11 14:30"
+// when that was another day). Nothing saved -> the zebra, also for a day that
+// only carries NotPlanned slots (derive.cpp only zebras a day without any).
+static void applySavedSchedule(const dash::OutageSchedule& s, const dash::OutageDay& d,
+                               bool isToday, dash::DayOutages& out, int labelBaseline) {
+  if (!dash::emergencyWithoutSlots(d)) return;
+  const dash::SavedOutageDay* saved = dash::savedScheduleFor(s, d);
+  if (!saved) {
+    dash::generateAlternatingPattern(isToday, out.hours);
+    return;
+  }
+  dash::slotsToHourlyFractions(saved->slots, saved->slotCount, out.hours);
+
+  char note[48] = "EMERGENCY \xC2\xB7 LAST SCHEDULE";
+  if (saved->updatedEpoch) {
+    time_t t = saved->updatedEpoch;
+    struct tm local;
+    localtime_r(&t, &local);
+    char date[11];
+    snprintf(date, sizeof(date), "%04d-%02d-%02d", local.tm_year + 1900, local.tm_mon + 1,
+             local.tm_mday);
+    size_t n = strlen(note);
+    if (strcmp(date, saved->date) == 0) {
+      snprintf(note + n, sizeof(note) - n, " %02d:%02d", local.tm_hour, local.tm_min);
+    } else {
+      snprintf(note + n, sizeof(note) - n, " %02d.%02d %02d:%02d", local.tm_mday,
+               local.tm_mon + 1, local.tm_hour, local.tm_min);
+    }
+  }
+  printRight(u8g2_font_helvB08_tf, note, 784, labelBaseline);
+}
+
 static void renderOutage(const PowerView& v) {
   int end = printAt(u8g2_font_helvB10_tf, "POWER OUTAGE", 256, 28);
   if (v.outageStale) widgets::drawStaleBadge(end + 6, 22);
@@ -177,12 +213,25 @@ static void renderOutage(const PowerView& v) {
   dash::DayOutages today, tomorrow;
   dash::getHourlyOutages(v.hasOutage ? &v.outage : nullptr, today, tomorrow);
 
+  if (v.hasOutage) {
+    applySavedSchedule(v.outage, v.outage.today, true, today, 50);
+    applySavedSchedule(v.outage, v.outage.tomorrow, false, tomorrow, 106);
+  }
+
   const int tileW = 22, tileH = 32;  // 24 x 22 = 528 = right column content width
 
   printAt(u8g2_font_helvB08_tf, "TODAY", 256, 50);
   for (int i = 0; i < 24; i++) {
     widgets::drawOutageTile(256 + i * tileW, 56, tileW, tileH, today.hours[i],
                             !today.scheduleApplies);
+  }
+
+  // "Now": a small caret under the current half-hour of today's strip, in
+  // the gap above the TOMORROW label (tiles end at y 87, label caps ~y 98).
+  if (v.hasOutage && v.nowHalfHour >= 0 && v.nowHalfHour < 48) {
+    int h = v.nowHalfHour;
+    int cx = 256 + (h / 2) * tileW + (h % 2 ? 16 : 5);
+    g().fillTriangle(cx, 89, cx - 3, 93, cx + 3, 93, GxEPD_BLACK);
   }
 
   printAt(u8g2_font_helvB08_tf, "TOMORROW", 256, 106);

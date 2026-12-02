@@ -57,10 +57,10 @@ bool fetch(const Config& cfg, dash::OutageSchedule& out, FetchError* error) {
   strlcpy(out.updatedOn, group["updatedOn"] | "", sizeof(out.updatedOn));
   if (error) *error = ERR_NONE;
 
-  LOGI("yasno", "ok: today[%s %s %d slots] tomorrow[%s %s %d slots]",
+  LOGI("yasno", "ok: today[%s %s %d slots] tomorrow[%s %s %d slots] updatedOn %s",
        out.today.present ? out.today.date : "-", out.today.status, out.today.slotCount,
        out.tomorrow.present ? out.tomorrow.date : "-", out.tomorrow.status,
-       out.tomorrow.slotCount);
+       out.tomorrow.slotCount, out.updatedOn[0] ? out.updatedOn : "-");
   return true;
 }
 

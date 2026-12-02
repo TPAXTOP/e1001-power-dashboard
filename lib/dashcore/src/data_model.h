@@ -10,7 +10,7 @@
 
 namespace dash {
 
-constexpr uint8_t kCacheVersion = 3;
+constexpr uint8_t kCacheVersion = 4;
 
 constexpr int kHourlyMax = 8;     // Open-Meteo forecast_hours
 constexpr int kHistoryMax = 96;   // SOC graph points (15-min buckets x 24h)
@@ -56,11 +56,27 @@ struct OutageDay {
   OutageSlot slots[kSlotsMax];
 };
 
+// The last published ("ScheduleApplies") schedule of one date, kept so an
+// "EmergencyShutdowns" day without slots can still show what was planned
+// (outage_saved.h). Definite slots only.
+struct SavedOutageDay {
+  bool present;
+  char date[11];          // "YYYY-MM-DD"
+  uint32_t updatedEpoch;  // Yasno updatedOn of that schedule (UTC), else when it was fetched
+  uint8_t slotCount;
+  OutageSlot slots[kSlotsMax];
+};
+
+constexpr int kSavedDaysMax = 2;
+
 struct OutageSchedule {
   OutageDay today;
   OutageDay tomorrow;
   char groupId[8];
   char updatedOn[28];   // ISO timestamp from Yasno
+  // Carried over from fetch to fetch (dash::carrySavedOutages), in the same
+  // blob so the groupId check covers it too.
+  SavedOutageDay saved[kSavedDaysMax];
 };
 
 enum HalfAffected : uint8_t { HALF_NONE = 0, HALF_FIRST = 1, HALF_SECOND = 2, HALF_BOTH = 3 };

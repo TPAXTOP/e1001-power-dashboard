@@ -13,7 +13,7 @@
 namespace screen {
 
 // Bump when Frame (or anything it contains) changes layout.
-static const uint32_t kMagic = 0x46524D03;  // "FRM" v3
+static const uint32_t kMagic = 0x46524D04;  // "FRM" v4
 
 struct Snapshot {
   uint32_t magic;

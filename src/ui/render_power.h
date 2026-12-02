@@ -33,6 +33,7 @@ struct PowerView {
   bool indoorRhOut = false;
 
   char nowLocalIso[20] = "";  // Kyiv "YYYY-MM-DDTHH:MM", filters past forecast hours
+  int8_t nowHalfHour = -1;    // 0..47 = local half-hour (caret under TODAY); -1 = no clock
 
   bool widgetWeather = true;
   bool widgetOutage = true;

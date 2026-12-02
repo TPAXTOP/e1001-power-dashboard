@@ -28,8 +28,9 @@ AlertLevel alertLevelFromString(const char* s);
 // surrounding whitespace removed. size >= 1.
 void copyUtf8(char* dst, const char* src, int size);
 
-// "2026-10-08T05:29:56.21972Z" (any fraction digits, optional Z) -> unix
-// seconds, UTC. False for anything unparseable.
+// "2026-10-08T05:29:56.21972Z" (any fraction digits; "Z", a "+02:00" /
+// "-0530" offset, or nothing = UTC) -> unix seconds, UTC. False for anything
+// unparseable.
 bool parseIsoUtc(const char* s, uint32_t& epoch);
 
 // The alert to show: Red beats Yellow, an air alert beats other types at the

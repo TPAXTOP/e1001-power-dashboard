@@ -1,5 +1,7 @@
 #include "status.h"
 
+#include "outage_saved.h"
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -139,11 +141,24 @@ static bool applies(const OutageDay& d) {
   return d.present && strcmp(d.status, "ScheduleApplies") == 0;
 }
 
-static int collectSpans(const OutageDay& d, int offset, Span* out, int n, int max) {
-  if (!applies(d)) return n;
-  for (int i = 0; i < d.slotCount && n < max; i++) {
-    if (d.slots[i].type != SLOT_DEFINITE) continue;
-    out[n++] = {d.slots[i].startMin + offset, d.slots[i].endMin + offset};
+// A day's Definite slots: its own when the schedule applies, the saved copy
+// for an emergency day without slots (when savedOk), none otherwise.
+static int collectSpans(const OutageSchedule& s, const OutageDay& d, bool savedOk, int offset,
+                        Span* out, int n, int max) {
+  const OutageSlot* slots = nullptr;
+  int count = 0;
+  const SavedOutageDay* saved = savedOk ? savedScheduleFor(s, d) : nullptr;
+  if (applies(d)) {
+    slots = d.slots;
+    count = d.slotCount;
+  } else if (saved) {
+    slots = saved->slots;
+    count = saved->slotCount;
+  }
+  if (count > kSlotsMax) count = kSlotsMax;
+  for (int i = 0; i < count && n < max; i++) {
+    if (slots[i].type != SLOT_DEFINITE) continue;
+    out[n++] = {slots[i].startMin + offset, slots[i].endMin + offset};
   }
   return n;
 }
@@ -154,11 +169,12 @@ static void hhmm(int minutes, char* buf, int bufLen) {
 }
 
 // Definite outage spans of today and tomorrow (only days whose schedule
-// applies), sorted and with touching spans merged (a slot ending 24:00
-// continues into one starting at tomorrow 00:00). Returns the count.
-static int mergedSpans(const OutageSchedule& s, Span* spans) {
-  int n = collectSpans(s.today, 0, spans, 0, 2 * kSlotsMax);
-  n = collectSpans(s.tomorrow, 1440, spans, n, 2 * kSlotsMax);
+// applies, plus saved copies of emergency days when savedOk), sorted and with
+// touching spans merged (a slot ending 24:00 continues into one starting at
+// tomorrow 00:00). Returns the count.
+static int mergedSpans(const OutageSchedule& s, bool savedOk, Span* spans) {
+  int n = collectSpans(s, s.today, savedOk, 0, spans, 0, 2 * kSlotsMax);
+  n = collectSpans(s, s.tomorrow, savedOk, 1440, spans, n, 2 * kSlotsMax);
 
   for (int i = 1; i < n; i++) {
     Span v = spans[i];
@@ -190,14 +206,44 @@ static uint32_t countdownMinutes(int minutes) {
   return (uint32_t)((minutes + step - 1) / step * step);
 }
 
+// Emergency today, with today's last published schedule saved: what that
+// schedule says, without a countdown (it is only a guess, and every changed
+// text costs a refresh).
+static void formatEmergencyPlanned(const OutageSchedule& s, int nowMin, char* buf, int bufLen) {
+  static const char* kPrefix = "Emergency outages \xC2\xB7 by schedule: ";
+  Span spans[2 * kSlotsMax];
+  int m = mergedSpans(s, true, spans);
+  char a[12], b[12];
+  for (int i = 0; i < m; i++) {
+    const Span& sp = spans[i];
+    if (sp.end <= nowMin) continue;
+    hhmm(sp.end, b, sizeof(b));
+    if (sp.start <= nowMin) {
+      snprintf(buf, bufLen, "%soff until %s%s", kPrefix, sp.end > 1440 ? "tomorrow " : "", b);
+    } else {
+      hhmm(sp.start, a, sizeof(a));
+      snprintf(buf, bufLen, "%snext off %s%s-%s", kPrefix, sp.start >= 1440 ? "tomorrow " : "",
+               a, b);
+    }
+    return;
+  }
+  snprintf(buf, bufLen, "%spower on", kPrefix);
+}
+
 bool formatOutageStatus(const OutageSchedule& s, int nowMin, char* buf, int bufLen) {
   if (emergency(s)) {
-    snprintf(buf, bufLen, "Emergency outages, schedule suspended");
+    if (savedScheduleFor(s, s.today)) {
+      formatEmergencyPlanned(s, nowMin, buf, bufLen);
+    } else {
+      snprintf(buf, bufLen, "Emergency outages, schedule suspended");
+    }
     return true;
   }
 
+  // A saved copy for an emergency tomorrow is left out here: these texts
+  // state a confirmed schedule (the tiles show the saved one, marked).
   Span spans[2 * kSlotsMax];
-  int m = mergedSpans(s, spans);
+  int m = mergedSpans(s, false, spans);
 
   char a[12], b[12];
   for (int i = 0; i < m; i++) {

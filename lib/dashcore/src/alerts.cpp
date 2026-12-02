@@ -61,12 +61,31 @@ bool parseIsoUtc(const char* s, uint32_t& epoch) {
   if (!s) return false;
   int y, mo, d, h, mi, sec;
   char sep;
-  if (sscanf(s, "%4d-%2d-%2d%c%2d:%2d:%2d", &y, &mo, &d, &sep, &h, &mi, &sec) != 7) return false;
+  int used = 0;
+  if (sscanf(s, "%4d-%2d-%2d%c%2d:%2d:%2d%n", &y, &mo, &d, &sep, &h, &mi, &sec, &used) != 7) {
+    return false;
+  }
   if ((sep != 'T' && sep != ' ') || y < 1970 || mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 ||
       mi > 59 || sec > 60) {
     return false;
   }
   int64_t t = daysFromCivil(y, (unsigned)mo, (unsigned)d) * 86400 + h * 3600 + mi * 60 + sec;
+
+  // Optional fraction, then "Z", "+HH:MM", "-HH:MM", "+HHMM" or nothing (= UTC).
+  const char* p = s + used;
+  if (*p == '.') {
+    p++;
+    while (*p >= '0' && *p <= '9') p++;
+  }
+  if (*p == '+' || *p == '-') {
+    int sign = *p == '+' ? 1 : -1;
+    int oh = 0, om = 0;
+    if (sscanf(p + 1, "%2d:%2d", &oh, &om) != 2 && sscanf(p + 1, "%2d%2d", &oh, &om) < 1) {
+      return false;
+    }
+    if (oh > 14 || om > 59) return false;
+    t -= sign * (oh * 3600 + om * 60);  // local = UTC + offset
+  }
   if (t < 0 || t > 0xFFFFFFFFLL) return false;
   epoch = (uint32_t)t;
   return true;

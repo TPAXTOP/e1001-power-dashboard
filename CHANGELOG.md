@@ -7,6 +7,19 @@ newest published (non-pre)release; see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+- Last published outage schedule during emergency outages. The device keeps each day's last published Yasno schedule.
+  When Yasno switches that day to emergency outages without a schedule, the screen shows the saved hours in grey
+  with `EMERGENCY · LAST SCHEDULE 14:30` (when it was published) on the day's label line, instead of the grey zebra.
+  The status bar then reads e.g. `Emergency outages · by schedule: next off 18:00-21:30`. Saved schedules belong to the
+  configured group and expire with their day.
+- A small marker under today's outage tiles shows the current half-hour.
+
+### Changed
+- An emergency day that only carries "not planned" slots now shows the zebra (or the saved schedule) instead of
+  empty tiles, which read as "no outages".
+- The outage cache format changed: the schedule is fetched again after the update.
+
 ## [0.4.0] - 2026-10-09
 
 ### Added
